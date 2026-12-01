@@ -140,7 +140,7 @@ class SMLWebViewClientExtensions(
             }
 
             XREQUEST_SCHEME -> {
-                xrequest(uri)
+                xrequest(uri, logger)
                 true
             }
 
@@ -274,141 +274,24 @@ class SMLWebViewClientExtensions(
         context: Context,
         renderedDisplayHTMLs: List<String>,
     ) {
-        val xwebView = WebView(context) // findViewById(R.id.webview)
-
-        xwebView.visibility = View.VISIBLE
-        xwebView.settings.javaScriptEnabled = true
-        xwebView.settings.domStorageEnabled = true
-        xwebView.webViewClient = webViewClient
-
-        val result = renderedDisplayHTMLs.joinToString("\n")
-//        val css = """<head>
-//            <link href="https://unpkg.com/material-components-web@latest/dist/material-components-web.min.css" rel="stylesheet">
-//            <script src="https://unpkg.com/material-components-web@latest/dist/material-components-web.min.js"></script>
-//            <link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons">
-//            <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto+Mono">
-//            <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,400,500,600,700">
-//    </head>"""
-        val css = SMLUtil.css()
-        val htmlToDisplay = "<!DOCTYPE html>$css<html><body>$result</body></html>"
-        xwebView.loadDataWithBaseURL("about:blank", htmlToDisplay, "text/html", "utf-8", null)
-
-        // R.style.FullscreenDialogStyle
-        // android.R.style.Theme_Black_NoTitleBar_Fullscreen
-        val dialogAlert = MaterialAlertDialogBuilder(context)
-            .setView(xwebView)
-            //.setTitle("title")
-            //.setMessage("msg: " + s)
-            .setPositiveButton("Close", null)
-            .setCancelable(false)
-            .create()
-            .apply {
-                setCanceledOnTouchOutside(false)
-                show()
-            }
-
-        // Make Fullscreen
-        // https://stackoverflow.com/questions/2306503/how-to-make-an-alert-dialog-fill-90-of-screen-size
-        dialogAlert.window?.setLayout(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-        )
+        showRenderedCardsPopup(context, renderedDisplayHTMLs, webViewClient)
     }
 
-    private fun xpopupcard(context: Context, uri: Uri) {
-        val encodedJsons = uri.schemeSpecificPart.split(",")
-        val decodedJsonTexts = encodedJsons.map { String(Base64.decode(it, Base64.NO_WRAP + Base64.URL_SAFE)) }
-        val ld2hRenderer = MustacheRenderer()
-        val renderedDisplayHTMLs = ArrayList<String>()
-        for (decodedJsonText in decodedJsonTexts) {
-            val jsonObject: JSONObject
-            try {
-                jsonObject = JSONObject(decodedJsonText)
-            } catch (e: JSONException) {
-                logger.error(TAG, throwable = e, message = { "Error parsing decoded json" })
-                continue
-            }
 
-            val type = jsonObject.optString("@type")
-            // Add button to share structured data as email
-            val webUrlButtonDesc = SMLUtil.getWebUrlButtonDesc(jsonObject)
-            val shareAsFileButtonDesc = SMLUtil.getShareAsFileButtonDesc(jsonObject, type)
-            val shareAsMailButtonDesc = SMLUtil.getShareAsMailButtonDesc(jsonObject)
-            val ld2hRenderResult =
-                ld2hRenderer.render(jsonObject, listOf(webUrlButtonDesc, shareAsFileButtonDesc, shareAsMailButtonDesc))
-            if (ld2hRenderResult != null) {
-                renderedDisplayHTMLs.add(ld2hRenderResult)
-            }
-        }
-        if (renderedDisplayHTMLs.isNotEmpty()) {
-            showRenderedCardsPopup(context, renderedDisplayHTMLs)
-        }
+    private fun xpopupcard(context: Context, uri: Uri) {
+        popupcard(context, uri, webViewClient, logger)
     }
 
     private fun xloadcards(context: Context, uri: Uri) {
-        val maxCards = 5
         val encodedUrls = uri.schemeSpecificPart.split(",")
         val urls = encodedUrls.map { String(Base64.decode(it, Base64.NO_WRAP + Base64.URL_SAFE)) }
-        val ld2hRenderer = MustacheRenderer()
-        val renderedDisplayHTMLs = ArrayList<String>()
-        val typesToSkip = arrayOf("Organization", "NewsMediaOrganization", "WebSite", "BreadcrumbList", "WebPage")
-        for (url in urls) {
-            if (renderedDisplayHTMLs.size >= maxCards) {
-                break
-            }
-            val (htmlSrc: String?, _: String?) = downloadPage(url.toUri())
-            if (htmlSrc != null) {
-                var data = StructuredDataExtractionUtils.parseStructuredDataPart(htmlSrc, StructuredSyntax.JSON_LD)
-                if (data.isEmpty()) {
-                    data = StructuredDataExtractionUtils.parseStructuredDataPart(htmlSrc, StructuredSyntax.MICRODATA)
-                }
-                if (data.isNotEmpty()) {
-                    for (structuredData in data) {
-                        if (renderedDisplayHTMLs.size >= maxCards) {
-                            break
-                        }
-                        val jsonObject = structuredData.json
-                        val type = jsonObject.optString("@type")
-                        if (typesToSkip.contains(type)) {
-                            continue
-                        }
-                        // Add button to share structured data as email
-                        val webUrlButtonDesc = SMLUtil.getWebUrlButtonDesc(jsonObject)
-                        val shareAsFileButtonDesc = SMLUtil.getShareAsFileButtonDesc(jsonObject, type)
-                        val shareAsMailButtonDesc = SMLUtil.getShareAsMailButtonDesc(jsonObject)
-                        val ld2hRenderResult = ld2hRenderer.render(
-                            jsonObject,
-                            listOf(webUrlButtonDesc, shareAsFileButtonDesc, shareAsMailButtonDesc),
-                        )
-                        if (ld2hRenderResult != null) {
-                            renderedDisplayHTMLs.add(ld2hRenderResult)
-                        }
-                    }
-                } else {
-                    //showToast(context, "Could not load cards") // todo collect failed cards?
-                }
-            } else {
-//            showToast(context, "Got no content ($okErr)")
-            }
-        }
-        if (renderedDisplayHTMLs.isNotEmpty()) {
-            showRenderedCardsPopup(context, renderedDisplayHTMLs)
-        }
-
-//        if (htmlSrc != null) {
-//            var data = StructuredDataExtractionUtils.parseStructuredDataPart(htmlSrc, StructuredSyntax.JSON_LD);
-//            if (data.isEmpty()) {
-//                data = StructuredDataExtractionUtils.parseStructuredDataPart(htmlSrc, StructuredSyntax.MICRODATA);
-//            }
-//
-//        } else {
-//            showToast(context, "Got no content ($okErr)")
-//        }
+        downloadCards(context, urls, webViewClient, logger = logger)
     }
+
 
     private fun xreload(context: Context, uri: Uri) {
         val httpUri = uri.buildUpon().scheme("https").build()
-        val (jsonSrc: String?, okErr: String?) = downloadPage(httpUri)
+        val (jsonSrc: String?, okErr: String?) = downloadPage(httpUri, logger = logger)
 
 
         val jsonLds: List<JSONObject>
@@ -606,9 +489,9 @@ class SMLWebViewClientExtensions(
         private const val XPLAY_MEDIA = "xplaymedia"
         private const val XSUBMIT = "xsubmit"
 
-        private fun xrequest(uri: Uri) {
+        private fun xrequest(uri: Uri, logger: Logger) {
             val httpUri = uri.buildUpon().scheme("https").build()
-            downloadPage(httpUri)
+            downloadPage(httpUri, logger = logger)
             return
         }
 
@@ -1081,9 +964,6 @@ class SMLWebViewClientExtensions(
         }
 
         private fun showToast(context: Context, message: String) {
-
-            //Toast.makeText(context, R.string.error_activity_not_found, Toast.LENGTH_LONG).show()
-
             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
         }
 
@@ -1091,7 +971,7 @@ class SMLWebViewClientExtensions(
            return messageReference?.accountId
         }
 
-        fun downloadPage(httpUri: Uri): Pair<String?, String?> {
+        fun downloadPage(httpUri: Uri, logger: Logger): Pair<String?, String?> {
             val client = OkHttpClient()
             var pageSrc: String? = null
             var okErr: String? = null
@@ -1100,11 +980,11 @@ class SMLWebViewClientExtensions(
                     .url(httpUri.toString()).build()
                 client.newCall(request).execute().use { response ->
                     pageSrc = response.body.string()
-                    Log.d(TAG, "Got response from %s:\n%s", httpUri, pageSrc)
+                    logger.debug(TAG){ "Got response from $httpUri: $pageSrc" }
                 }
             } catch (e: java.lang.Exception) {
                 okErr = e.message
-                Log.d(TAG, e, "Couldn't get: %s", httpUri)
+                logger.error(TAG, e) { "Couldn't get: $httpUri" }
             }
             return Pair(pageSrc, okErr)
         }
@@ -1259,6 +1139,138 @@ class SMLWebViewClientExtensions(
                 if (action == "submit") put("actionOption", actionOption)
             }
             return actionData
+        }
+
+        fun downloadCards(
+            context: Context,
+            urls: List<String>,
+            webViewClient: WebViewClient,
+            maxCards: Int = 5,
+            logger: Logger,
+        ) {
+            val ld2hRenderer = MustacheRenderer()
+            val renderedDisplayHTMLs = ArrayList<String>()
+            val typesToSkip = arrayOf("Organization", "NewsMediaOrganization", "WebSite", "BreadcrumbList", "WebPage")
+            for (url in urls) {
+                if (renderedDisplayHTMLs.size >= maxCards) {
+                    break
+                }
+                val (htmlSrc: String?, okErr: String?) = downloadPage(url.toUri(), logger = logger)
+                if (htmlSrc != null) {
+                    var data = StructuredDataExtractionUtils.parseStructuredDataPart(htmlSrc, StructuredSyntax.JSON_LD)
+                    if (data.isEmpty()) {
+                        data = StructuredDataExtractionUtils.parseStructuredDataPart(htmlSrc, StructuredSyntax.MICRODATA)
+                    }
+                    if (data.isNotEmpty()) {
+                        for (structuredData in data) {
+                            if (renderedDisplayHTMLs.size >= maxCards) {
+                                break
+                            }
+                            val jsonObject = structuredData.json
+                            val type = jsonObject.optString("@type")
+                            if (typesToSkip.contains(type)) {
+                                continue
+                            }
+                            // Add button to share structured data as email
+                            val webUrlButtonDesc = SMLUtil.getWebUrlButtonDesc(jsonObject)
+                            val shareAsFileButtonDesc = SMLUtil.getShareAsFileButtonDesc(jsonObject, type)
+                            val shareAsMailButtonDesc = SMLUtil.getShareAsMailButtonDesc(jsonObject)
+                            val ld2hRenderResult = ld2hRenderer.render(
+                                jsonObject,
+                                listOf(webUrlButtonDesc, shareAsFileButtonDesc, shareAsMailButtonDesc),
+                            )
+                            if (ld2hRenderResult != null) {
+                                renderedDisplayHTMLs.add(ld2hRenderResult)
+                            }
+                        }
+                    } else {
+                        showToast(context, "Could not load cards")
+                    }
+                } else {
+                    showToast(context, "Got no content ($okErr)")
+                }
+            }
+            if (renderedDisplayHTMLs.isNotEmpty()) {
+                showRenderedCardsPopup(context, renderedDisplayHTMLs, webViewClient)
+            }
+        }
+
+        fun popupcard(
+            context: Context,
+            uri: Uri,
+            webViewClient: WebViewClient,
+            logger: Logger,
+        ) {
+            val encodedJsons = uri.schemeSpecificPart.split(",")
+            val decodedJsonTexts = encodedJsons.map { String(Base64.decode(it, Base64.NO_WRAP + Base64.URL_SAFE)) }
+            val ld2hRenderer = MustacheRenderer()
+            val renderedDisplayHTMLs = ArrayList<String>()
+            for (decodedJsonText in decodedJsonTexts) {
+                val jsonObject: JSONObject
+                try {
+                    jsonObject = JSONObject(decodedJsonText)
+                } catch (e: JSONException) {
+                    logger.error(TAG, throwable = e, message = { "Error parsing decoded json" })
+                    continue
+                }
+
+                val type = jsonObject.optString("@type")
+                // Add button to share structured data as email
+                val webUrlButtonDesc = SMLUtil.getWebUrlButtonDesc(jsonObject)
+                val shareAsFileButtonDesc = SMLUtil.getShareAsFileButtonDesc(jsonObject, type)
+                val shareAsMailButtonDesc = SMLUtil.getShareAsMailButtonDesc(jsonObject)
+                val ld2hRenderResult =
+                    ld2hRenderer.render(jsonObject, listOf(webUrlButtonDesc, shareAsFileButtonDesc, shareAsMailButtonDesc))
+                if (ld2hRenderResult != null) {
+                    renderedDisplayHTMLs.add(ld2hRenderResult)
+                }
+            }
+            if (renderedDisplayHTMLs.isNotEmpty()) {
+                showRenderedCardsPopup(context, renderedDisplayHTMLs, webViewClient)
+            }
+        }
+
+        @SuppressLint("SetJavaScriptEnabled")
+        private fun showRenderedCardsPopup(context: Context, renderedDisplayHTMLs: List<String>, webViewClient: WebViewClient) {
+            val xwebView = WebView(context) // findViewById(R.id.webview)
+
+            xwebView.visibility = View.VISIBLE
+            xwebView.settings.javaScriptEnabled = true
+            xwebView.settings.domStorageEnabled = true
+            xwebView.webViewClient = webViewClient
+
+            val result = renderedDisplayHTMLs.joinToString("\n")
+            //        val css = """<head>
+            //            <link href="https://unpkg.com/material-components-web@latest/dist/material-components-web.min.css" rel="stylesheet">
+            //            <script src="https://unpkg.com/material-components-web@latest/dist/material-components-web.min.js"></script>
+            //            <link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons">
+            //            <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto+Mono">
+            //            <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,400,500,600,700">
+            //    </head>"""
+            val css = SMLUtil.css()
+            val htmlToDisplay = "<!DOCTYPE html>$css<html><body>$result</body></html>"
+            xwebView.loadDataWithBaseURL("about:blank", htmlToDisplay, "text/html", "utf-8", null)
+
+            // R.style.FullscreenDialogStyle
+            // android.R.style.Theme_Black_NoTitleBar_Fullscreen
+            val dialogAlert = MaterialAlertDialogBuilder(context)
+                .setView(xwebView)
+                //.setTitle("title")
+                //.setMessage("msg: " + s)
+                .setPositiveButton("Close", null)
+                .setCancelable(false)
+                .create()
+                .apply {
+                    setCanceledOnTouchOutside(false)
+                    show()
+                }
+
+            // Make Fullscreen
+            // https://stackoverflow.com/questions/2306503/how-to-make-an-alert-dialog-fill-90-of-screen-size
+            dialogAlert.window?.setLayout(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            )
         }
     }
 }

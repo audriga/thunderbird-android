@@ -840,6 +840,7 @@
     <string name="webview_contextmenu_link_clipboard_label">Link</string>
     <string name="webview_contextmenu_link_text_copy_action">Copy link text to clipboard</string>
     <string name="webview_contextmenu_link_text_clipboard_label">Link text</string>
+    <string name="webview_contextmenu_link_get_sml_action">Retrieve markup from link</string>
 
     <string name="webview_contextmenu_image_title">Image</string>
     <string name="webview_contextmenu_image_view_action">View image</string>

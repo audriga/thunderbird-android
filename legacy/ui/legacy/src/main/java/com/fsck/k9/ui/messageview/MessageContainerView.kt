@@ -51,6 +51,7 @@ import com.fsck.k9.ui.sml.SMLCards
 import com.fsck.k9.ui.sml.cardsExist
 import com.fsck.k9.view.MessageWebView
 import com.fsck.k9.view.MessageWebView.OnPageFinishedListener
+import com.fsck.k9.view.SMLWebViewClientExtensions
 import com.fsck.k9.view.WebViewConfigProvider
 import com.google.android.material.textview.MaterialTextView
 import net.thunderbird.components.core.logging.Logger
@@ -189,6 +190,9 @@ class MessageContainerView(context: Context, attrs: AttributeSet?) :
                     val message = linkTextHandler.obtainMessage()
                     webView.requestFocusNodeHref(message)
                 }
+                MENU_ITEM_LINK_GET_SCHEMA -> {
+                    SMLWebViewClientExtensions.downloadCards(context, listOf(linkUrl), webView.webViewClient, logger = logger)
+                }
             }
             true
         }
@@ -226,6 +230,13 @@ class MessageContainerView(context: Context, attrs: AttributeSet?) :
                 context.getString(R.string.webview_contextmenu_link_text_copy_action),
             ).setOnMenuItemClickListener(listener)
         }
+
+        menu.add(
+            Menu.NONE,
+            MENU_ITEM_LINK_GET_SCHEMA,
+            MENU_ITEM_LINK_GET_SCHEMA,
+            context.getString(R.string.webview_contextmenu_link_get_sml_action)
+        ).setOnMenuItemClickListener(listener)
     }
 
     private fun createImageMenu(menu: ContextMenu, imageUrl: String?) {
@@ -656,6 +667,7 @@ class MessageContainerView(context: Context, attrs: AttributeSet?) :
         private const val MENU_ITEM_IMAGE_VIEW = Menu.FIRST + 4
         private const val MENU_ITEM_IMAGE_SAVE = Menu.FIRST + 5
         private const val MENU_ITEM_IMAGE_COPY = Menu.FIRST + 6
+        private const val MENU_ITEM_LINK_GET_SCHEMA = Menu.FIRST + 7
         private const val MENU_ITEM_PHONE_CALL = Menu.FIRST
         private const val MENU_ITEM_PHONE_SAVE = Menu.FIRST + 1
         private const val MENU_ITEM_PHONE_COPY = Menu.FIRST + 2

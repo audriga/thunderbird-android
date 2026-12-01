@@ -417,7 +417,7 @@ class ActionButtonUtil(
     fun getReloadButtonDesc(liveUri: String): ActionButton {
         // todo refresh action
         return ActionButton(null, Icons.Outlined.Replay) {
-            val (jsonSrc: String?, okErr: String?) = SMLWebViewClientExtensions.downloadPage(liveUri.toUri())
+            val (jsonSrc: String?, okErr: String?) = SMLWebViewClientExtensions.downloadPage(liveUri.toUri(), logger = logger)
             if (okErr != null) {
                 if (context != null) {
                     showToast(context, "Http error ($okErr)")
