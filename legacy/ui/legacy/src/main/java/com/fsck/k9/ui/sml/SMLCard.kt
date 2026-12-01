@@ -142,7 +142,8 @@ fun SMLCard(
             messageReference,
             modifier,
             interactive,
-            onReload
+            onReload,
+            logger
         )
     } else if (schemaType.equals("FlightReservation")) {
         FlightReservationCard(jsonObject, modifier, actionButtons, interactive)
@@ -255,6 +256,7 @@ private fun SimplePollCard(
     modifier: Modifier,
     interactive: Boolean,
     onReload: ((JSONObject) -> Unit)?,
+    logger: Logger,
 ) {
     Card(
         modifier = modifier
@@ -394,7 +396,8 @@ private fun SimplePollCard(
                                         val (jsonSrc: String?, okErr: String?) = sendDataRequest(
                                             actionData,
                                             targetUri.toString(),
-                                            "POST"
+                                            "POST",
+                                            logger
                                         )
                                         if (okErr != null) {
                                             Toast.makeText(context, "Http error ($okErr)", Toast.LENGTH_SHORT)

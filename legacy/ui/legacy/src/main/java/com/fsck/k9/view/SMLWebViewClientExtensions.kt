@@ -23,7 +23,6 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.ImageView
 import android.widget.Toast
-import androidx.core.content.ContextCompat.startActivity
 import androidx.core.graphics.createBitmap
 import androidx.core.net.toUri
 import app.k9mail.legacy.di.DI
@@ -91,7 +90,6 @@ import net.thunderbird.core.android.account.LegacyAccountManager
 import net.thunderbird.core.common.exception.MessagingException
 import net.thunderbird.core.preference.GeneralSettingsManager
 import net.thunderbird.feature.account.AccountId
-import net.thunderbird.legacy.logging.Log
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -155,12 +153,12 @@ class SMLWebViewClientExtensions(
             }
 
             XSHARE_AS_FILE_SCHEME -> {
-                xshareAsFile(webView.context, uri)
+                xshareAsFile(webView.context, uri, logger)
                 true
             }
 
             XSHARE_AS_CALENDAR_SCHEME -> {
-                xshareAsCal(webView.context, uri)
+                xshareAsCal(webView.context, uri, logger)
                 true
             }
 
@@ -230,7 +228,7 @@ class SMLWebViewClientExtensions(
                 null
             }
         }
-        imipInteract(json, action, messageReference, generalSettingsManager, context)
+        imipInteract(json, action, messageReference, generalSettingsManager, context, logger)
     }
 
 
@@ -247,7 +245,7 @@ class SMLWebViewClientExtensions(
             .setView(xwebView)
             .setNegativeButton(
                 "Copy to Clipboard",
-            ) { dialog, which -> clipboardManager.setText("Copied jsonld", jsons[0]) }
+            ) { _, _ -> clipboardManager.setText("Copied jsonld", jsons[0]) }
             .setPositiveButton("Close", null)
             .setCancelable(false)
             .create()
@@ -333,6 +331,7 @@ class SMLWebViewClientExtensions(
             actionData,
             target,
             if (action == "close") "PUT" else "PATCH",
+            logger,
         )
 
         val jsonLds: List<JSONObject>
@@ -386,6 +385,7 @@ class SMLWebViewClientExtensions(
         xwebView.setBackgroundColor(Color.RED)
         xwebView.visibility = View.VISIBLE
         xwebView.webViewClient = object : WebViewClient() {
+            @Deprecated("Deprecated in Java")
             override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
                 view?.loadUrl("" + url)
                 return true
@@ -503,20 +503,20 @@ class SMLWebViewClientExtensions(
             i.putExtra(SMLMessageComposeUtil.SML_PAYLOAD, text)
             context.startActivity(i)
         }
-        private fun xshareAsFile(context: Context, uri: Uri) {
+        private fun xshareAsFile(context: Context, uri: Uri, logger: Logger) {
             val base64 = uri.authority
             val data: ByteArray = Base64.decode(base64, Base64.NO_WRAP + Base64.URL_SAFE)
 //        val text = String(data, charset("UTF-8"))
             val fileName = uri.getQueryParameter("fileName")
-            shareAsFile(context, fileName, data)
+            shareAsFile(context, fileName, data, logger)
         }
 
-        public fun shareAsFile(context: Context, fileName: String?, data: ByteArray) {
+        fun shareAsFile(context: Context, fileName: String?, data: ByteArray, logger: Logger) {
             val applicationContext = context.applicationContext
             val directory = File(applicationContext.cacheDir, "temp")
             if (!directory.exists()) {
                 if (!directory.mkdir()) {
-                    Log.e("Error creating directory: %s", directory.absolutePath)
+                    logger.error(TAG) { "Error creating directory: $directory.absolutePath" }
                     return
                 }
             }
@@ -542,23 +542,23 @@ class SMLWebViewClientExtensions(
             }
 
             val shareIntent = Intent.createChooser(sendIntent, "Share SML")
-            startActivity(context, shareIntent, null)
+            context.startActivity(shareIntent, null)
             // todo the above contains some duplicate code from AttachmentTempFileProvider. It does not contain the cleanup code.
         }
 
-        private fun xshareAsCal(context: Context, uri: Uri) {
+        private fun xshareAsCal(context: Context, uri: Uri, logger: Logger) {
             val base64 = uri.authority
             val data: ByteArray = Base64.decode(base64, Base64.NO_WRAP + Base64.URL_SAFE)
             val text = String(data, charset("UTF-8"))
             val json = JSONObject(text)
-            shareAsCal(context, json)
+            shareAsCal(context, json, logger)
         }
 
-        fun shareAsCal(context: Context, json: JSONObject) {
-            val cal = calendarFromJsonLd(json)
+        fun shareAsCal(context: Context, json: JSONObject, logger: Logger) {
+            val cal = calendarFromJsonLd(json, logger)
             val calText = cal.toString()
 
-            viewTextAsFile(context, calText, "ical", "text/calendar")
+            viewTextAsFile(context, calText, "ical", "text/calendar", logger)
         }
 
         private fun openBarcode(context: Context, uri: Uri) {
@@ -673,11 +673,12 @@ class SMLWebViewClientExtensions(
             messageReference: MessageReference?,
             generalSettingsManager: GeneralSettingsManager,
             context: Context,
+            logger: Logger
         ) {
-            val cal = calendarFromJsonLd(json)
+            val cal = calendarFromJsonLd(json, logger)
             val accountId = account(messageReference)
             if (accountId != null && action != null) {
-                imipInteract(cal, action, accountId, generalSettingsManager, context)
+                imipInteract(cal, action, accountId, generalSettingsManager, context, logger)
             }
         }
 
@@ -691,6 +692,7 @@ class SMLWebViewClientExtensions(
             accountId: AccountId,
             generalSettingsManager: GeneralSettingsManager,
             context: Context,
+            logger: Logger
         ) {
             val accountManager: LegacyAccountManager = DI.get(LegacyAccountManager::class.java)
             val account = accountManager.findById(accountId) ?: return
@@ -708,7 +710,7 @@ class SMLWebViewClientExtensions(
                     val userAttendee = findAndUpdateAccountEmailInAttendees(event, action.partStat, account.email)
                     if (action != IMIPAction.Decline) {
                         val calTextToSave = cal.toString()
-                        viewTextAsFile(context, calTextToSave, "ical", "text/calendar")
+                        viewTextAsFile(context, calTextToSave, "ical", "text/calendar", logger)
                     }
                     if (userAttendee == null) {
                         showToast(context, "You are not part of the attendees. Not sending an email")
@@ -717,6 +719,7 @@ class SMLWebViewClientExtensions(
                     // this replaces all attendees with userAttendee
                     event.replace<VEvent>(userAttendee)
                     cal.replace<Calendar>(Method("REPLY"))
+                    @SuppressLint("ObsoleteSdkInt")
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                         val current = Instant.now()
                         event.replace<VEvent>(LastModified(current))
@@ -752,11 +755,11 @@ class SMLWebViewClientExtensions(
                             }
 
                             override fun onMessageBuildCancel() {
-                                Log.e(TAG, "Cancelled sending message")
+                                logger.warn(TAG) { "Cancelled sending message"}
                             }
 
                             override fun onMessageBuildException(me: MessagingException?) {
-                                Log.e(TAG, me, "Error sending message")
+                                logger.error(TAG, me) { "Error sending message" }
                                 Toast.makeText(
                                     context,
                                     context.getString(R.string.send_failed_reason, me?.localizedMessage ?: ""),
@@ -794,7 +797,7 @@ class SMLWebViewClientExtensions(
             }
 
             //        val shareIntent = Intent.createChooser(sendIntent, "Share SML")
-            startActivity(context, sendIntent, null)
+            context.startActivity(sendIntent, null)
         }
 
         /**
@@ -809,7 +812,7 @@ class SMLWebViewClientExtensions(
         }
 
 
-        private fun calendarFromJsonLd(json: JSONObject): Calendar? {
+        private fun calendarFromJsonLd(json: JSONObject, logger: Logger): Calendar? {
             val originalICalText = json.optString("originalICal")
             if (originalICalText.isNotEmpty()) {
                 val cbuilder = CalendarBuilder()
@@ -818,13 +821,13 @@ class SMLWebViewClientExtensions(
                     if (originalIcal != null) {
                         return originalIcal
                     } else {
-                        Log.e(TAG, "Json had originalVEvent property, but parsing failed")
+                        logger.error(TAG) { "Json had originalVEvent property, but parsing failed" }
                     }
                 } catch (e: Exception) {
-                    Log.e(TAG, e, "Could not parse original VEvent")
+                    logger.error(TAG, e) { "Could not parse original VEvent" }
                 }
             }
-            val event = vEventFromJsonLd(json)
+            val event = vEventFromJsonLd(json, logger)
 
             val cal = Calendar().add<ComponentContainer<CalendarComponent>>(event)
             //        val module = SimpleModule()
@@ -834,7 +837,7 @@ class SMLWebViewClientExtensions(
             return cal as Calendar?
         }
 
-        private fun vEventFromJsonLd(json: JSONObject): VEvent {
+        private fun vEventFromJsonLd(json: JSONObject, logger: Logger): VEvent {
             val event = VEvent()
             val id = json.optString("@id")
             if (id.isNotEmpty()) {
@@ -858,6 +861,7 @@ class SMLWebViewClientExtensions(
             val startTime = json.optString("startTime")
             val startDate = json.optString("startDate", startTime)
             if (startDate.isNotEmpty()) {
+                @SuppressLint("ObsoleteSdkInt")
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     try {
                         if (startDate.contains("+")) {
@@ -869,13 +873,14 @@ class SMLWebViewClientExtensions(
                     } catch (
                         e: DateTimeParseException,
                     ) {
-                        Log.e(TAG, "Error parsing start date: %s", e)
+                        logger.error(TAG, e) { "Error parsing start date ($startDate)" }
                     }
                 }
             }
             val endTime = json.optString("endTime")
             val endDate = json.optString("endDate", endTime)
             if (endDate.isNotEmpty()) {
+                @SuppressLint("ObsoleteSdkInt")
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     try {
                         if (endDate.contains("+")) {
@@ -887,7 +892,7 @@ class SMLWebViewClientExtensions(
                     } catch (
                         e: DateTimeParseException,
                     ) {
-                        Log.e(TAG, "Error parsing end date: %s", e)
+                        logger.error(TAG, e) { "Error parsing end date ($endDate)" }
                     }
                 }
             }
@@ -932,12 +937,13 @@ class SMLWebViewClientExtensions(
             return userAttendee
         }
 
-        private fun viewTextAsFile(context: Context, text: String, extension: String, mimeType: String) {
+        @Suppress("SameParameterValue")
+        private fun viewTextAsFile(context: Context, text: String, extension: String, mimeType: String, logger: Logger) {
             val applicationContext = context.applicationContext
             val directory = File(applicationContext.cacheDir, "temp")
             if (!directory.exists()) {
                 if (!directory.mkdir()) {
-                    Log.e("Error creating directory: %s", directory.absolutePath)
+                    logger.error(TAG) {"Error creating directory: ${directory.absolutePath}" }
                     return
                 }
             }
@@ -989,13 +995,13 @@ class SMLWebViewClientExtensions(
             return Pair(pageSrc, okErr)
         }
 
-        public fun sendDataRequest(data: JSONObject, target: String, method: String = "PATCH"): Pair<String?, String?> {
+        fun sendDataRequest(data: JSONObject, target: String, method: String = "PATCH", logger: Logger): Pair<String?, String?> {
             val jsonMediaType = "application/json".toMediaTypeOrNull()
             val patchBody = data.toString()
                 .toRequestBody(jsonMediaType)
 
             val client = OkHttpClient()
-            var pageSrc: String? = null
+            var pageSrc: String?
             var jsonSrc: String? = null
             var okErr: String? = null
             try {
@@ -1004,25 +1010,23 @@ class SMLWebViewClientExtensions(
                     .method(method, patchBody)
                     .build()
                 client.newCall(request).execute().use { response ->
-                    if (response.body != null) {
-                        pageSrc = response.body!!.string()
-                        Log.d("Got response from %s:\n%s", target, pageSrc)
+                    pageSrc = response.body.string()
+                    logger.debug(TAG) { "Got response from $target:\n$pageSrc" }
 //                        if (response.body!!.contentType()?.equals(jsonMediaType) == true) {
-                            jsonSrc = pageSrc
+                    jsonSrc = pageSrc
 //                        } else {
 //                            okErr = "Response is not json"
 //                            Log.d("Response is not json (%s)\n%s", target, pageSrc)
 //                        }
-                    }
                 }
             } catch (e: java.lang.Exception) {
                 okErr = e.message
-                Log.d(TAG, e, "Couldn't get: %s", target)
+                logger.debug(TAG, e) { "Couldn't get: $target" }
             }
             return Pair(jsonSrc, okErr)
         }
 
-        public fun mailTo(context: Context, uri: Uri, messageReference: MessageReference?) {
+        fun mailTo(context: Context, uri: Uri, messageReference: MessageReference?) {
 //                val actionQuery = uri.getQueryParameters("action") //for some reason this throws an exception
             val query = uri.query
             if (query != null && query.contains("action")) {
@@ -1092,7 +1096,7 @@ class SMLWebViewClientExtensions(
         }
 
         // Copied over from K9WebViewClient
-        public fun openUrl(context: Context, uri: Uri) {
+        fun openUrl(context: Context, uri: Uri) {
             val intent = Intent(Intent.ACTION_VIEW, uri).apply {
                 putExtra(Browser.EXTRA_APPLICATION_ID, context.packageName)
                 putExtra(Browser.EXTRA_CREATE_NEW_TAB, true)
@@ -1103,12 +1107,12 @@ class SMLWebViewClientExtensions(
 
             try {
                 context.startActivity(intent)
-            } catch (e: ActivityNotFoundException) {
+            } catch (_: ActivityNotFoundException) {
 //                Log.d(e, "Couldn't open URL: %s", uri)
                 Toast.makeText(context, R.string.error_activity_not_found, Toast.LENGTH_LONG).show()
             }
         }
-        public fun createPollActionData(
+        fun createPollActionData(
             context: Context,
             action: String,
             actionOption: Any?,

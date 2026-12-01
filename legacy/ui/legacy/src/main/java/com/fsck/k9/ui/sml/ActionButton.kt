@@ -264,7 +264,8 @@ class ActionButtonUtil(
             context?.let {
                 SMLWebViewClientExtensions.shareAsCal(
                     it,
-                    jsonObject
+                    jsonObject,
+                    logger
                 )
             }
         }
@@ -286,7 +287,8 @@ class ActionButtonUtil(
                     SMLWebViewClientExtensions.Companion.IMIPAction.Accept,
                     messageReference,
                     generalSettingsManager,
-                    context
+                    context,
+                    logger
                 )
             }
         })
@@ -297,7 +299,8 @@ class ActionButtonUtil(
                     SMLWebViewClientExtensions.Companion.IMIPAction.Accept,
                     messageReference,
                     generalSettingsManager,
-                    context
+                    context,
+                    logger
                 )
             }
         })
@@ -308,7 +311,8 @@ class ActionButtonUtil(
                     SMLWebViewClientExtensions.Companion.IMIPAction.Accept,
                     messageReference,
                     generalSettingsManager,
-                    context
+                    context,
+                    logger
                 )
             }
         })
