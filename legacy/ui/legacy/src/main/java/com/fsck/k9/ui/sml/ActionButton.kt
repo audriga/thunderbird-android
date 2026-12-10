@@ -459,7 +459,7 @@ class ActionButtonUtil(
             hideInOverflow = true,
         ) {
             if (context != null) {
-                SMLWebViewClientExtensions.shareAsFile(context, fileName, jsonBytes)
+                SMLWebViewClientExtensions.shareAsFile(context, fileName, jsonBytes, logger)
             }
         }
     }
