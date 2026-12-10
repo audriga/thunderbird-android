@@ -9,6 +9,7 @@ import androidx.compose.material.icons.automirrored.outlined.AssistantDirection
 import androidx.compose.material.icons.automirrored.outlined.ForwardToInbox
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.DataObject
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Mail
@@ -23,6 +24,7 @@ import androidx.compose.material.icons.outlined.SlowMotionVideo
 import androidx.compose.runtime.MutableState
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.core.net.toUri
+import app.k9mail.legacy.di.DI.get
 import app.k9mail.legacy.message.controller.MessageReference
 import com.fsck.k9.helper.ClipboardManager
 import com.fsck.k9.helper.MailTo
@@ -31,6 +33,7 @@ import com.fsck.k9.sml.SMLUtil.findAllRecursive
 import com.fsck.k9.view.SMLWebViewClientExtensions
 import java.nio.charset.StandardCharsets
 import net.thunderbird.components.core.logging.Logger
+import net.thunderbird.core.android.account.LegacyAccountManager
 import net.thunderbird.core.preference.GeneralSettingsManager
 import okhttp3.MediaType
 import okhttp3.OkHttpClient
@@ -168,6 +171,27 @@ class ActionButtonUtil(
             val reloadButtonDesc = getReloadButtonDesc(liveUri)
             buttons.add(reloadButtonDesc)
         }
+
+
+        var debugView = false
+        val accountManager = get(LegacyAccountManager::class.java)
+        val accountId = messageReference?.accountId
+        if (accountId != null) {
+            val account = accountManager.findById(accountId)
+            if (account != null) {
+                debugView = account.debugView
+            }
+        }
+        if (debugView) {
+            buttons.add(ActionButton(
+                label = "Show source",
+                icon = Icons.Outlined.DataObject,
+                hideInOverflow = true
+            ) {
+                context?.let { SMLWebViewClientExtensions.showSource(it, null, clipboardManager, jsonObject.toString(2)) }
+            })
+        }
+
 
         //        buttons.add(new ActionButton("Call", "tel:124"));
 //        buttons.add(new ActionButton("Story", "xstory:#https://cdn.prod.www.spiegel.de/stories/66361/index.amp.html"));

@@ -235,28 +235,8 @@ class SMLWebViewClientExtensions(
     private fun xShowSource(context: Context, uri: Uri) {
         val encodedJsons = uri.schemeSpecificPart.split(",")
         val jsons = encodedJsons.map { String(Base64.decode(it, Base64.NO_WRAP + Base64.URL_SAFE)) }
-        val xwebView = WebView(context) // findViewById(R.id.webview)
-        xwebView.visibility = View.VISIBLE
-        xwebView.webViewClient = webViewClient
-
-        xwebView.loadDataWithBaseURL("about:blank", jsons[0], "application/json", "utf-8", null)
-
-        val dialogAlert = MaterialAlertDialogBuilder(context)
-            .setView(xwebView)
-            .setNegativeButton(
-                "Copy to Clipboard",
-            ) { _, _ -> clipboardManager.setText("Copied jsonld", jsons[0]) }
-            .setPositiveButton("Close", null)
-            .setCancelable(false)
-            .create()
-            .apply {
-                setCanceledOnTouchOutside(false)
-                show()
-            }
-        dialogAlert.window?.setLayout(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-        )
+        val json = jsons[0]
+        showSource(context, webViewClient, clipboardManager, json)
     }
 
     private fun xshareAsMail(context: Context, uri: Uri) {
@@ -559,6 +539,47 @@ class SMLWebViewClientExtensions(
             val calText = cal.toString()
 
             viewTextAsFile(context, calText, "ical", "text/calendar", logger)
+        }
+
+        fun showSource(
+            context: Context,
+            webViewClient: WebViewClient?,
+            clipboardManager: ClipboardManager?,
+            json: String) {
+            val xwebView: WebView?
+            if (webViewClient != null) {
+                xwebView = WebView(context)
+                xwebView.visibility = View.VISIBLE
+                xwebView.webViewClient = webViewClient
+
+                xwebView.loadDataWithBaseURL("about:blank", json, "application/json", "utf-8", null)
+            } else {
+                xwebView = null
+            }
+
+
+            val dialogAlert = MaterialAlertDialogBuilder(context)
+                .apply {
+                    if (xwebView != null) {
+                        setView(xwebView)
+                    } else {
+                        setMessage(json)
+                    }
+                    setNegativeButton(
+                    "Copy to Clipboard",
+                        ) { _, _ -> clipboardManager?.setText("Copied jsonld", json) }
+                    setPositiveButton("Close", null)
+                    setCancelable(false)
+                }
+                .create()
+                .apply {
+                    setCanceledOnTouchOutside(false)
+                    show()
+                }
+            dialogAlert.window?.setLayout(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            )
         }
 
         private fun openBarcode(context: Context, uri: Uri) {
