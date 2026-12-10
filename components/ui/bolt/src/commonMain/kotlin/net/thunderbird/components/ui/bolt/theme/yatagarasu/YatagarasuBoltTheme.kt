@@ -16,7 +16,7 @@ import net.thunderbird.components.ui.bolt.resources.Res
 import net.thunderbird.components.ui.bolt.resources.bolt_yatagarasu_logo
 
 @Composable
-fun ThunderbirdBoltTheme(
+fun YatagarasuBoltTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit,
 ) {

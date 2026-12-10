@@ -25,9 +25,7 @@ internal val featureModule = module {
     includes(fundingModule)
 
     single<FundingSettings> {
-        TbFundingSettings(
-            fundingConfigStore = get(),
-        )
+        YtgFundingSettings()
     }
 
     single<CssClassNameProvider> {
